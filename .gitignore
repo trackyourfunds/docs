@@ -3,3 +3,9 @@
 ################################################################################
 
 /.vs
+
+# macOS metadata files
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
