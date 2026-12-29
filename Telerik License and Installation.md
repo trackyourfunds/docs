@@ -109,63 +109,61 @@ In the GitHub Actions workflow, make the secret available as an environment vari
 
 ---
 
-# Telerik Runtime License for Server Deploys
+# Telerik Deployment Key for CI/CD Builds
 
-When GitHub Actions deploys the application to a server (Cheryl, ReleaseCandidate, Schools, etc.), it must also push the **Telerik runtime license** to that server. Without it, rendered reports will show watermarks.
+Telerik Reporting activates its license **at build time**, not at runtime on the server. The `Telerik.Licensing` NuGet package reads a **deployment key** during the build and bakes the license into the compiled application. Every server (Batch0, Cheryl, ReleaseCandidate, Schools, etc.) gets a licensed build from the same artifact — no per-server configuration is needed.
 
-The license is stored as a GitHub repository secret named `TELERIK_LICENSE`. The deploy workflow reads it and writes `telerik-license.txt` into the application's root folder on the server automatically on every deploy.
-
----
-
-## 1. Get the License File Text
-
-The `telerik-license.txt` file is already on your workstation from the manual installation steps above. Open it:
-
-1. Open **File Explorer** and browse to:
-   ```
-   C:\Users\<your username>\AppData\Roaming\Telerik\
-   ```
-   > **Tip:** The `AppData` folder is hidden by default. In File Explorer, click **View → Show → Hidden items** to make it visible, or type the path directly into the address bar.
-2. Open `telerik-license.txt` in Notepad.
-3. Press **Ctrl+A** to select all, then **Ctrl+C** to copy.
+> **Deployment keys are different from the developer license key.** The `telerik-license.txt` file on your workstation is for local development only. The deployment key is a separate key tied specifically to the application and its products, obtained from a different page in the Telerik portal.
 
 ---
 
-## 2. Add the Secret to GitHub
+## 1. Generate a Deployment Key
 
-1. Go to the repository on GitHub.com.
-2. Click **Settings** (top menu of the repository).
-3. In the left sidebar, click **Security → Secrets and variables → Actions**.
-4. Click **New repository secret**.
-5. Fill in:
+1. Log in to [telerik.com](https://www.telerik.com) using `tyfadmin@trackyourfunds.com` (password in 1Password).
+2. Go to the **Deployment Keys** page: [telerik.com/account/downloads/deployment-keys](https://www.telerik.com/account/downloads/deployment-keys)
+3. Click **Add Application**.
+4. Fill in the form:
+   - **Application name** — `TYF`
+   - **Application type** — Private
+   - **Products** — select Telerik Reporting
+5. Click to generate the key.
+6. **Copy the key value immediately** — it is only shown once.
+
+---
+
+## 2. Store the Key as a GitHub Secret
+
+1. Go to the TYF repository on GitHub.com.
+2. Click **Settings → Security → Secrets and variables → Actions**.
+3. Click **New repository secret**.
+4. Fill in:
    - **Name:** `TELERIK_LICENSE`
-   - **Secret:** paste the copied text from `telerik-license.txt`
-6. Click **Add secret**.
-
-The secret is now stored encrypted. GitHub never shows the value again after saving.
+   - **Secret:** paste the deployment key copied above
+5. Click **Add secret**.
 
 ---
 
-## 3. How It Is Used During Deploy
+## 3. How It Is Used in the Build
 
-Each server deploy workflow automatically:
-1. Reads the `TELERIK_LICENSE` secret.
-2. Writes its content as `telerik-license.txt` into the application's root folder on the server.
-3. Telerik reads this file at startup and enables licensed features — no watermarks on reports.
+The build workflow (`dotnet-build-on-merge.yml`) passes `TELERIK_LICENSE` as an environment variable to the `dotnet publish` step:
 
-The file is rewritten on every deploy, so if the license is ever renewed, updating the `TELERIK_LICENSE` secret is all that is needed.
+```yaml
+- name: Publish
+  env:
+      TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
+  run: dotnet publish TYF.csproj ...
+```
+
+The `Telerik.Licensing` package reads the variable during the build and activates the license in the compiled output. Reports render without watermarks on all servers that deploy from that artifact.
 
 ---
 
-## 4. Renewing the License
+## 4. Replacing an Expired or Compromised Key
 
-If Telerik issues a new license (e.g. after a subscription renewal):
+1. Go back to the **Deployment Keys** page — [telerik.com/account/downloads/deployment-keys](https://www.telerik.com/account/downloads/deployment-keys) — and generate a new key for the `TYF` application (same steps as above).
+2. Go to **GitHub → TYF repo → Settings → Secrets and variables → Actions**.
+3. Find `TELERIK_LICENSE` and click **Update**.
+4. Paste the new key and click **Save changes**.
 
-1. Download the new `telerik-license.txt` from the Telerik portal (follow the **Download License Key** steps at the top of this document).
-2. Open the new file in Notepad, select all, and copy.
-3. Go to **GitHub → Settings → Secrets and variables → Actions**.
-4. Find `TELERIK_LICENSE` and click **Update**.
-5. Paste the new license text and click **Save changes**.
-
-The next deploy will automatically push the updated license to the server.
+The next build triggered by a merged PR will automatically use the new key.
 
